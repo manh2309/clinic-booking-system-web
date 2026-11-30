@@ -448,6 +448,7 @@ export class AdminLayoutComponent implements OnInit {
     { label: 'Bác sĩ',       route: '/admin/doctors',      icon: 'medical_services' },
     { label: 'Chuyên khoa',  route: '/admin/specialties',  icon: 'local_hospital' },
     { label: 'Lịch hẹn',     route: '/admin/appointments', icon: 'event_note' },
+    { label: 'Thống kê', route: '/admin/reports', icon: 'bar_chart' },
   ];
 
   constructor(private authService: AuthService) {}

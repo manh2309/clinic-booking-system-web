@@ -178,6 +178,8 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../../../../shared/co
               </button>
 
               <a mat-stroked-button *ngIf="appt.status === 'COMPLETED'" routerLink="/patient/medical-records">Kết quả khám</a>
+              <button mat-stroked-button *ngIf="paymentEnabled && appt.status === 'COMPLETED'"
+                [disabled]="checkoutPending" (click)="startCheckout(appt.id)">Thanh toán QR thử nghiệm</button>
               <button
                 *ngIf="appt.status === 'COMPLETED' || appt.status === 'CANCELED'"
                 mat-flat-button
@@ -480,6 +482,8 @@ export class PatientAppointmentsComponent implements OnInit {
   totalElements = 0;
   cancelingIds = new Set<number>();
   private listRequest = 0;
+  paymentEnabled = false;
+  checkoutPending = false;
 
   constructor(
     private appointmentService: AppointmentService,
@@ -489,7 +493,29 @@ export class PatientAppointmentsComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.appointmentService.paymentAvailability().subscribe({
+      next: response => this.paymentEnabled = response.data === true,
+      error: () => this.paymentEnabled = false,
+    });
     this.loadAppointments();
+  }
+
+  startCheckout(id: number): void {
+    if (!this.paymentEnabled || this.checkoutPending) return;
+    this.checkoutPending = true;
+    this.appointmentService.sandboxCheckout(id)
+      .pipe(finalize(() => this.checkoutPending = false))
+      .subscribe({
+        next: ({ data }) => {
+          if (data.checkoutUrl) {
+            window.location.assign(data.checkoutUrl);
+            return;
+          }
+          const message = data.status === 'PAID' ? 'Giao dịch thử nghiệm đã xác nhận.' : 'Phiên thanh toán thử nghiệm đã hết hạn.';
+          this.snackBar.open(message, 'Đóng', { duration: 4500 });
+        },
+        error: () => this.snackBar.open('Không mở được phiên thanh toán thử nghiệm.', 'Đóng', { duration: 4500 }),
+      });
   }
 
   loadAppointments(): void {
