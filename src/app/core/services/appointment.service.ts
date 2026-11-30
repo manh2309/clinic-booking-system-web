@@ -20,6 +20,15 @@ export class AppointmentService {
 
   constructor(private http: HttpClient) {}
 
+  paymentAvailability(): Observable<ApiResponse<boolean>> {
+    return this.http.get<ApiResponse<boolean>>(environment.apiBaseUrl + '/patient/me/payment-availability');
+  }
+
+  sandboxCheckout(id: number): Observable<ApiResponse<{ amountVnd: number; status: string; checkoutUrl: string | null }>> {
+    return this.http.post<ApiResponse<{ amountVnd: number; status: string; checkoutUrl: string | null }>>(
+      environment.apiBaseUrl + '/patient/me/appointments/' + id + '/checkout', {});
+  }
+
   checkIn(id: number): Observable<ApiResponse<VisitResponse>> {
     return this.http.post<ApiResponse<VisitResponse>>(`${environment.apiBaseUrl}/admin/appointments/${id}/check-in`, {});
   }

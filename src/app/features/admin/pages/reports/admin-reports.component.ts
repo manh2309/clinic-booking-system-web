@@ -1,0 +1,130 @@
+import { CommonModule } from '@angular/common';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Component, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { finalize, forkJoin } from 'rxjs';
+import { environment } from '../../../../../environments/environment';
+import { ApiResponse } from '../../../../core/models/api-response.model';
+import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
+
+interface RevenueRow { day: string; count: number; amountVnd: number }
+
+interface DailyCount {
+  day: string;
+  status: string;
+  total: number;
+}
+
+@Component({
+  standalone: true,
+  imports: [CommonModule, FormsModule, PageHeaderComponent],
+  template: `
+    <app-page-header title="Thống kê"></app-page-header>
+    <form (ngSubmit)="load()" class="filters">
+      <label>Từ ngày <input type="date" name="from" [(ngModel)]="from" required></label>
+      <label>Đến ngày <input type="date" name="to" [(ngModel)]="to" required></label>
+      <button type="submit" [disabled]="busy || !validRange">Xem thống kê</button>
+      <button type="button" (click)="export()" [disabled]="busy || !validRange">Xuất Excel</button>
+    </form>
+    <p *ngIf="busy" role="status">Đang xử lý…</p>
+    <p *ngIf="error" role="alert">{{ error }}</p>
+    <section *ngIf="rows && !busy">
+      <h2>Lịch hẹn theo ngày khám</h2>
+      <p>{{ displayedRange }} · Tổng {{ total }} lịch hẹn</p>
+      <p *ngIf="!rows.length">Kỳ này chưa có lịch hẹn.</p>
+      <table *ngIf="rows.length">
+        <thead><tr><th scope="col">Ngày khám</th><th scope="col">Trạng thái</th><th scope="col">Số lịch</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let row of rows">
+            <td>{{ row.day }}</td><td>{{ statusLabels[row.status] || row.status }}</td><td>{{ row.total }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <h2>Doanh thu thử nghiệm theo ngày thanh toán</h2>
+      <p>Tổng thu {{ revenueTotal | number }} ₫</p>
+      <p *ngIf="!revenue.length">Kỳ này chưa có giao dịch thử nghiệm được xác nhận.</p>
+      <table *ngIf="revenue.length">
+        <thead><tr><th scope="col">Ngày thanh toán</th><th scope="col">Số giao dịch</th><th scope="col">Số tiền (VND)</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let row of revenue"><td>{{ row.day }}</td><td>{{ row.count }}</td><td>{{ row.amountVnd | number }}</td></tr>
+        </tbody>
+      </table>
+    </section>
+  `,
+  styles: [`
+    .filters { display:flex; flex-wrap:wrap; align-items:end; gap:1rem; }
+    label { display:grid; gap:.4rem; }
+    input, button { min-height:2.5rem; padding:.35rem .7rem; font:inherit; }
+    table { width:100%; border-collapse:collapse; }
+    th, td { border-bottom:1px solid #d8e2ea; padding:.75rem; text-align:left; }
+  `],
+})
+export class AdminReportsComponent {
+  private readonly http = inject(HttpClient);
+  private readonly url = environment.apiBaseUrl + '/admin/reports/appointments';
+  from = '';
+  to = '';
+  busy = false;
+  error = '';
+  rows: DailyCount[] | null = null;
+  displayedRange = '';
+  total = 0;
+  revenue: RevenueRow[] = [];
+  revenueTotal = 0;
+  readonly statusLabels: Record<string, string> = {
+    PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', COMPLETED: 'Hoàn thành',
+    CANCELED: 'Đã hủy', EXPIRED: 'Hết hạn', NO_SHOW: 'Vắng mặt',
+  };
+
+  get validRange(): boolean {
+    return !!this.from && !!this.to && this.from <= this.to;
+  }
+
+  private get params(): HttpParams {
+    return new HttpParams().set('from', this.from).set('to', this.to);
+  }
+
+  load(): void {
+    if (this.busy || !this.validRange) return;
+    this.busy = true;
+    this.error = '';
+    this.rows = null;
+    const range = this.from + ' – ' + this.to;
+    const params = this.params;
+    forkJoin({
+      appointments: this.http.get<ApiResponse<DailyCount[]>>(this.url, { params }),
+      revenue: this.http.get<ApiResponse<RevenueRow[]>>(this.url + '/revenue', { params }),
+    })
+      .pipe(finalize(() => this.busy = false))
+      .subscribe({
+        next: response => {
+          this.rows = response.appointments.data;
+          this.revenue = response.revenue.data;
+          this.revenueTotal = this.revenue.reduce((sum, row) => sum + row.amountVnd, 0);
+          this.displayedRange = range;
+          this.total = this.rows.reduce((sum, row) => sum + row.total, 0);
+        },
+        error: () => this.error = 'Không tải được thống kê. Kiểm tra lại khoảng ngày, tối đa 366 ngày.',
+      });
+  }
+
+  export(): void {
+    if (this.busy || !this.validRange) return;
+    this.busy = true;
+    this.error = '';
+    const filename = 'lich-hen-' + this.from + '_' + this.to + '.xlsx';
+    this.http.get(this.url + '/xlsx', { params: this.params, responseType: 'blob' })
+      .pipe(finalize(() => this.busy = false))
+      .subscribe({
+        next: blob => {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = filename;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        },
+        error: () => this.error = 'Không tải được file Excel.',
+      });
+  }
+}

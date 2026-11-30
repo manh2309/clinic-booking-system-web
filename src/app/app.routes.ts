@@ -237,6 +237,12 @@ export const routes: Routes = [
           ),
         title: 'Lịch hẹn Admin — Clinic Booking',
       },
+      {
+        path: 'reports',
+        loadComponent: () =>
+          import('./features/admin/pages/reports/admin-reports.component').then(m => m.AdminReportsComponent),
+        title: 'Thống kê — Clinic Booking',
+      },
     ],
   },
 
