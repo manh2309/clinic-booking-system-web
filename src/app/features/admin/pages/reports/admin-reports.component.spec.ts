@@ -38,9 +38,48 @@ describe('AdminReportsComponent', () => {
     const fixture = TestBed.createComponent(AdminReportsComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+
+    // Flush default current-month auto-load triggered on init
+    const initApptReq = httpMock.expectOne(`${baseUrl}?from=${component.from}&to=${component.to}`);
+    const initRevReq = httpMock.expectOne(`${baseUrl}/revenue?from=${component.from}&to=${component.to}`);
+    initApptReq.flush({ code: 1000, message: 'OK', data: [] });
+    initRevReq.flush({ code: 1000, message: 'OK', data: [] });
   });
 
   afterEach(() => httpMock.verify());
+
+  it('defaults to current month on entry and supports day, year, and custom modes', async () => {
+    const fixture = TestBed.createComponent(AdminReportsComponent);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(comp.periodMode).toBe('MONTH');
+    expect(comp.from.endsWith('-01')).toBeTrue();
+    httpMock.expectOne(`${baseUrl}?from=${comp.from}&to=${comp.to}`).flush({ code: 1000, message: 'OK', data: [] });
+    httpMock.expectOne(`${baseUrl}/revenue?from=${comp.from}&to=${comp.to}`).flush({ code: 1000, message: 'OK', data: [] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const dateInputs = () => Array.from(fixture.nativeElement.querySelectorAll('input[type="date"]')) as HTMLInputElement[];
+    expect(dateInputs().every(i => i.disabled)).toBeTrue();
+
+    comp.applyPeriod('DAY', '2026-12-17');
+    expect(comp.from).toBe('2026-12-17');
+    expect(comp.to).toBe('2026-12-17');
+    httpMock.expectOne(`${baseUrl}?from=2026-12-17&to=2026-12-17`).flush({ code: 1000, message: 'OK', data: [] });
+    httpMock.expectOne(`${baseUrl}/revenue?from=2026-12-17&to=2026-12-17`).flush({ code: 1000, message: 'OK', data: [] });
+
+    comp.applyPeriod('YEAR', '2026-12-17');
+    expect(comp.from).toBe('2026-01-01');
+    expect(comp.to).toBe('2026-12-31');
+    httpMock.expectOne(`${baseUrl}?from=2026-01-01&to=2026-12-31`).flush({ code: 1000, message: 'OK', data: [] });
+    httpMock.expectOne(`${baseUrl}/revenue?from=2026-01-01&to=2026-12-31`).flush({ code: 1000, message: 'OK', data: [] });
+
+    comp.applyPeriod('CUSTOM', '2026-12-17');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(dateInputs().every(i => !i.disabled)).toBeTrue();
+  });
 
   it('loads doctor options and validates date range', () => {
     expect(component.doctors.length).toBe(1);

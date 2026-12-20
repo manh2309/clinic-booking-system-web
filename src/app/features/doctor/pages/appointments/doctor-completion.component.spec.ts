@@ -57,4 +57,17 @@ describe('Doctor records and completion', () => {
     request.next({code:1000, data:{diagnosis:'Old response'}});
     expect(component.recordView).toBeNull(); expect(component.recordTarget).toBeNull();
   });
+  it('closes the popup on Escape unless a save is in progress', () => {
+    const pending = new Subject<ApiResponse<AppointmentResponse>>();
+    service.complete.and.returnValue(pending);
+    component.openCompletion(appt);
+    component.onEscape();
+    expect(component.recordTarget).toBeNull();
+
+    component.openCompletion(appt);
+    component.recordForm.controls.diagnosis.setValue('Viêm họng cấp');
+    component.submitCompletion();
+    component.onEscape();
+    expect(component.recordTarget?.id).toBe(1);
+  });
 });

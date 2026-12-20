@@ -29,6 +29,11 @@ export class AppointmentService {
       environment.apiBaseUrl + '/patient/me/appointments/' + id + '/checkout', {});
   }
 
+  confirmSandboxCheckout(id: number): Observable<ApiResponse<{ amountVnd: number; status: string; checkoutUrl: string | null }>> {
+    return this.http.post<ApiResponse<{ amountVnd: number; status: string; checkoutUrl: string | null }>>(
+      environment.apiBaseUrl + '/patient/me/appointments/' + id + '/checkout/confirm', {});
+  }
+
   checkIn(id: number): Observable<ApiResponse<VisitResponse>> {
     return this.http.post<ApiResponse<VisitResponse>>(`${environment.apiBaseUrl}/admin/appointments/${id}/check-in`, {});
   }

@@ -18,12 +18,12 @@ describe('Doctor appointment activity permissions', () => {
     );
   });
 
-  it('requires a started visit as well as the start time and stops the clock on destroy', fakeAsync(() => {
+  it('allows completing within the 30-minute early check-in window once started and stops the clock on destroy', fakeAsync(() => {
     spyOn(component, 'refresh');
     const appt = {id: 1, doctorId: 2, status: 'CONFIRMED' as const,
       visit:{id:1,status:'IN_PROGRESS' as const,checkedInAt:new Date().toISOString()},
-      startAt: new Date(Date.now() + 2000).toISOString(),
-      endAt: new Date(Date.now() + 1802000).toISOString()};
+      startAt: new Date(Date.now() + 30 * 60000 + 2000).toISOString(),
+      endAt: new Date(Date.now() + 60 * 60000 + 2000).toISOString()};
     component.ngOnInit();
     expect(component.canComplete(appt)).toBeFalse();
     tick(2000);

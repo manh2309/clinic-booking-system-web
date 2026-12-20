@@ -66,4 +66,30 @@ describe('Patient appointment filters and cancellation', () => {
     component.cancelAppointment(appointment);
     expect(service.cancel).not.toHaveBeenCalled(); expect(component.cancelingIds.size).toBe(0);
   });
+
+  it('skips QR checkout for already-paid appointments and confirms pending QR modal cleanly', () => {
+    const checkoutSvc = jasmine.createSpyObj<AppointmentService>('AppointmentService', ['getMine', 'cancel', 'sandboxCheckout', 'confirmSandboxCheckout']);
+    checkoutSvc.getMine.and.returnValue(of({code:1000, message:'Thành công', data:{content:[], page:0, size:10, totalElements:0, totalPages:0, last:true}}));
+    checkoutSvc.sandboxCheckout.and.returnValue(of({
+      code:1000, message:'Thành công',
+      data:{amountVnd:150000, status:'PENDING', checkoutUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=4&vnp_OrderInfo=Phi+kham+lich+9&vnp_SecureHash=abcdef1234567890'}
+    }));
+    checkoutSvc.confirmSandboxCheckout.and.returnValue(of({code:1000, message:'Thành công', data:{amountVnd:150000, status:'PAID', checkoutUrl:null}}));
+
+    const comp = new PatientAppointmentsComponent(checkoutSvc, dialog,
+      jasmine.createSpyObj<MatSnackBar>('MatSnackBar', ['open']),
+      jasmine.createSpyObj<Router>('Router', ['navigate']));
+    comp.paymentEnabled = true;
+
+    comp.startCheckout({id:10, doctorId:1, status:'COMPLETED', paid:true, startAt:'2026-12-17T11:00:00', endAt:'2026-12-17T11:30:00'});
+    expect(checkoutSvc.sandboxCheckout).not.toHaveBeenCalled();
+
+    comp.startCheckout({id:9, doctorId:1, doctorName:'BS. Nguyễn Văn An', status:'COMPLETED', paid:false, startAt:'2026-12-17T08:00:00', endAt:'2026-12-17T08:30:00'});
+    expect(comp.qrModal?.appointmentId).toBe(9);
+    expect(comp.qrModal?.txnRef).toBe('4');
+
+    comp.confirmQrPayment();
+    expect(checkoutSvc.confirmSandboxCheckout).toHaveBeenCalledOnceWith(9);
+    expect(comp.qrModal).toBeNull();
+  });
 });

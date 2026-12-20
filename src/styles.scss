@@ -32,52 +32,33 @@ $clinic-theme: mat.define-light-theme((
 @import url('https://fonts.googleapis.com/icon?family=Material+Icons');
 
 // ======================================================
-// CDK Overlay Critical Fix (Đảm bảo popup mở đúng vị trí)
+// CDK Overlay & Dialog Layering (above sticky navbar z-index: 1000)
 // ======================================================
 .cdk-overlay-container {
-  position: fixed !important;
-  z-index: 1050 !important;
-  pointer-events: none;
-  top: 0;
-  left: 0;
-  height: 100%;
-  width: 100%;
+  z-index: 1100;
 }
 
 .cdk-overlay-backdrop {
-  position: absolute !important;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 1050 !important;
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
-  transition: opacity 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
-  opacity: 0;
-
-  &.cdk-overlay-backdrop-showing {
-    opacity: 1;
-  }
+  z-index: 1000;
 }
 
+.cdk-overlay-dark-backdrop {
+  background: rgba(15, 23, 42, 0.42);
+}
+
+.cdk-global-overlay-wrapper,
 .cdk-overlay-connected-position-bounding-box {
-  position: absolute !important;
-  z-index: 1050 !important;
-  display: flex;
-  flex-direction: column;
-  min-width: 1px;
-  min-height: 1px;
+  z-index: 1001;
 }
 
 .cdk-overlay-pane {
-  position: absolute !important;
-  pointer-events: auto;
-  box-sizing: border-box;
-  z-index: 1050 !important;
-  display: flex;
-  max-width: 100%;
-  max-height: 100%;
+  z-index: 1001;
+}
+
+.mat-mdc-dialog-container .mdc-dialog__surface {
+  background-color: #ffffff !important;
+  border-radius: 16px !important;
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.25) !important;
 }
 
 // ======================================================
@@ -227,14 +208,30 @@ h1, h2, h3, h4, h5, h6 {
   background: var(--bg-page) !important;
 }
 
-// Snackbar success/error
+// Snackbar prominent top-right toast styling
+.mat-mdc-snack-bar-container {
+  margin-top: 72px !important;
+  margin-right: 18px !important;
+  --mdc-snackbar-container-shape: 12px;
+  --mdc-snackbar-container-color: #1e293b;
+  --mdc-snackbar-supporting-text-color: #ffffff;
+  --mdc-snackbar-supporting-text-size: 14.5px;
+  --mdc-snackbar-supporting-text-weight: 600;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.24) !important;
+
+  .mat-mdc-snack-bar-action {
+    color: #bae6fd !important;
+    font-weight: 700 !important;
+  }
+}
+
 .success-snackbar {
-  --mdc-snackbar-container-color: #2e7d32;
+  --mdc-snackbar-container-color: #15803d;
   --mdc-snackbar-supporting-text-color: #ffffff;
 }
 
 .error-snackbar {
-  --mdc-snackbar-container-color: #c62828;
+  --mdc-snackbar-container-color: #b91c1c;
   --mdc-snackbar-supporting-text-color: #ffffff;
 }
 

@@ -9,7 +9,7 @@ import { MatChipsModule } from '@angular/material/chips';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatDialogModule, MatDialog } from '@angular/material/dialog';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { NgIf, NgFor, DatePipe } from '@angular/common';
+import { NgIf, NgFor, DatePipe, DecimalPipe } from '@angular/common';
 import { AppointmentService } from '../../../../core/services/appointment.service';
 import { RescheduleDialogComponent } from '../../../../shared/components/reschedule/reschedule-dialog.component';
 import { AppointmentResponse, AppointmentStatus } from '../../../../core/models/domain.model';
@@ -34,6 +34,7 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../../../../shared/co
     NgIf,
     NgFor,
     DatePipe,
+    DecimalPipe,
     PageHeaderComponent,
     LoadingComponent,
     EmptyStateComponent,
@@ -178,8 +179,12 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../../../../shared/co
               </button>
 
               <a mat-stroked-button *ngIf="appt.status === 'COMPLETED'" routerLink="/patient/medical-records">Kết quả khám</a>
-              <button mat-stroked-button *ngIf="paymentEnabled && appt.status === 'COMPLETED'"
-                [disabled]="checkoutPending" (click)="startCheckout(appt.id)">Thanh toán QR thử nghiệm</button>
+              <div class="paid-badge" *ngIf="appt.status === 'COMPLETED' && appt.paid">
+                <mat-icon>verified</mat-icon>
+                <span>Đã thanh toán QR</span>
+              </div>
+              <button mat-stroked-button *ngIf="paymentEnabled && appt.status === 'COMPLETED' && !appt.paid"
+                [disabled]="checkoutPending" (click)="startCheckout(appt)">Thanh toán mã QR</button>
               <button
                 *ngIf="appt.status === 'COMPLETED' || appt.status === 'CANCELED'"
                 mat-flat-button
@@ -202,6 +207,43 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../../../../shared/co
             (page)="onPageChange($event)"
             showFirstLastButtons
           ></mat-paginator>
+        </div>
+      </div>
+
+      <!-- POPUP THANH TOÁN MÃ QR VNPAY -->
+      <div class="qr-modal-backdrop" *ngIf="qrModal" (click)="closeQrModal()">
+        <div class="qr-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+          <div class="qr-modal-header">
+            <div>
+              <h2>Thanh toán phí khám qua mã QR</h2>
+              <p>Cổng thanh toán VNPAY-QR · Mã phiếu #LK-{{ qrModal.appointmentId }}</p>
+            </div>
+            <button mat-icon-button type="button" aria-label="Đóng" [disabled]="confirmingPayment" (click)="closeQrModal()">
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+          <div class="qr-modal-body">
+            <div class="qr-box">
+              <svg viewBox="0 0 29 29" class="qr-svg" aria-label="Mã QR VNPAY">
+                <rect width="29" height="29" fill="#ffffff"/>
+                <rect *ngFor="let cell of qrModal.cells" [attr.x]="cell.x + 2" [attr.y]="cell.y + 2" width="1" height="1" fill="#0f172a"/>
+              </svg>
+              <span class="qr-caption">VNPAY-QR · Quét mã thanh toán</span>
+            </div>
+            <div class="qr-meta">
+              <div class="qr-row"><span>Bác sĩ khám:</span><strong>{{ qrModal.doctorName }}</strong></div>
+              <div class="qr-row"><span>Mã giao dịch (vnp_TxnRef):</span><strong>#{{ qrModal.txnRef }}</strong></div>
+              <div class="qr-row"><span>Nội dung:</span><span>{{ qrModal.orderInfo }}</span></div>
+              <div class="qr-row"><span>Số tiền thanh toán:</span><strong class="qr-amount">{{ qrModal.amountVnd | number }} ₫</strong></div>
+              <div class="qr-row"><span>Chữ ký HMAC-SHA512:</span><code>{{ qrModal.shortHash }}</code></div>
+            </div>
+          </div>
+          <div class="qr-modal-footer">
+            <button mat-button type="button" [disabled]="confirmingPayment" (click)="closeQrModal()">Đóng</button>
+            <button mat-flat-button color="primary" type="button" [disabled]="confirmingPayment" (click)="confirmQrPayment()">
+              {{ confirmingPayment ? 'Đang đối soát IPN...' : 'Xác nhận đã quét mã QR' }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -468,6 +510,25 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../../../../shared/co
       .err-icon { color: #ef4444; font-size: 22px; width: 22px; height: 22px; }
       .err-text { flex: 1; p { margin: 2px 0 0; font-size: 12px; color: #b91c1c; } }
     }
+
+    .paid-badge { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; min-height:40px; padding:6px 12px; border-radius:10px; background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; font-size:13px; font-weight:700; }
+    .paid-badge mat-icon { font-size:18px; width:18px; height:18px; }
+    .qr-modal-backdrop { position:fixed; inset:0; z-index:1080; background:rgba(15,23,42,0.45); display:flex; align-items:center; justify-content:center; padding:16px; }
+    .qr-modal { background:#ffffff; border-radius:16px; width:min(680px,100%); box-shadow:0 24px 48px -12px rgba(15,23,42,0.25); border:1px solid #e2e8f0; overflow:hidden; }
+    .qr-modal-header { display:flex; justify-content:space-between; align-items:flex-start; padding:18px 24px 14px; border-bottom:1px solid #e2e8f0; }
+    .qr-modal-header h2 { margin:0; font-size:18px; color:#0f172a; }
+    .qr-modal-header p { margin:4px 0 0; font-size:13px; color:#64748b; }
+    .qr-modal-body { display:grid; grid-template-columns:200px 1fr; gap:22px; padding:22px 24px; align-items:center; }
+    .qr-box { border:2px solid #0284c7; border-radius:12px; padding:10px; display:flex; flex-direction:column; align-items:center; background:#fff; }
+    .qr-svg { width:168px; height:168px; shape-rendering:crispEdges; }
+    .qr-caption { font-size:12px; font-weight:700; color:#0369a1; margin-top:6px; text-align:center; }
+    .qr-meta { display:flex; flex-direction:column; gap:10px; min-width:0; }
+    .qr-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:8px; border-bottom:1px solid #f1f5f9; font-size:13px; color:#475569; }
+    .qr-row strong { color:#0f172a; }
+    .qr-amount { color:#0284c7 !important; font-size:16px; }
+    .qr-row code { background:#f8fafc; border:1px solid #e2e8f0; padding:2px 6px; border-radius:4px; font-size:11.5px; color:#0f172a; overflow:hidden; text-overflow:ellipsis; max-width:210px; }
+    .qr-modal-footer { display:flex; justify-content:flex-end; gap:10px; padding:14px 24px; background:#f8fafc; border-top:1px solid #e2e8f0; }
+    @media (max-width:640px) { .qr-modal-body { grid-template-columns:1fr; justify-items:center; } .qr-meta { width:100%; } }
   `],
 })
 export class PatientAppointmentsComponent implements OnInit {
@@ -484,6 +545,16 @@ export class PatientAppointmentsComponent implements OnInit {
   private listRequest = 0;
   paymentEnabled = false;
   checkoutPending = false;
+  confirmingPayment = false;
+  qrModal: {
+    appointmentId: number;
+    doctorName: string;
+    amountVnd: number;
+    txnRef: string;
+    orderInfo: string;
+    shortHash: string;
+    cells: { x: number; y: number }[];
+  } | null = null;
 
   constructor(
     private appointmentService: AppointmentService,
@@ -500,22 +571,103 @@ export class PatientAppointmentsComponent implements OnInit {
     this.loadAppointments();
   }
 
-  startCheckout(id: number): void {
-    if (!this.paymentEnabled || this.checkoutPending) return;
+  startCheckout(appt: AppointmentResponse): void {
+    if (!this.paymentEnabled || this.checkoutPending || appt.paid) return;
     this.checkoutPending = true;
-    this.appointmentService.sandboxCheckout(id)
+    this.appointmentService.sandboxCheckout(appt.id)
       .pipe(finalize(() => this.checkoutPending = false))
       .subscribe({
         next: ({ data }) => {
-          if (data.checkoutUrl) {
-            window.location.assign(data.checkoutUrl);
+          if (data.status === 'PAID') {
+            appt.paid = true;
+            this.snackBar.open('Lịch khám này đã được thanh toán.', 'Đóng', { duration: 3500 });
+            this.loadAppointments();
             return;
           }
-          const message = data.status === 'PAID' ? 'Giao dịch thử nghiệm đã xác nhận.' : 'Phiên thanh toán thử nghiệm đã hết hạn.';
-          this.snackBar.open(message, 'Đóng', { duration: 4500 });
+          if (data.checkoutUrl) {
+            const params = new URL(data.checkoutUrl).searchParams;
+            const hash = params.get('vnp_SecureHash') ?? '';
+            this.qrModal = {
+              appointmentId: appt.id,
+              doctorName: appt.doctorName ?? ('Bác sĩ #' + appt.doctorId),
+              amountVnd: data.amountVnd,
+              txnRef: params.get('vnp_TxnRef') ?? String(appt.id),
+              orderInfo: params.get('vnp_OrderInfo') ?? ('Phi kham lich ' + appt.id),
+              shortHash: hash ? hash.slice(0, 28) + '...' : 'HMAC-SHA512',
+              cells: this.buildQrMatrix(data.checkoutUrl),
+            };
+            return;
+          }
+          if (data.status === 'EXPIRED') {
+            this.snackBar.open('Phiên QR cũ đã quá 15 phút — hãy Rerun lại Backend để hệ thống tự gia hạn mã QR mới.', 'Đóng', { duration: 5000, panelClass: ['error-snackbar'] });
+            return;
+          }
+          this.snackBar.open('Không thể khởi tạo phiên thanh toán QR.', 'Đóng', { duration: 4000, panelClass: ['error-snackbar'] });
         },
-        error: () => this.snackBar.open('Không mở được phiên thanh toán thử nghiệm.', 'Đóng', { duration: 4500 }),
+        error: (err) => this.snackBar.open(err?.error?.message ?? 'Không mở được phiên thanh toán QR.', 'Đóng', { duration: 4500 }),
       });
+  }
+
+  closeQrModal(): void {
+    if (this.confirmingPayment) return;
+    this.qrModal = null;
+  }
+
+  confirmQrPayment(): void {
+    if (!this.qrModal || this.confirmingPayment) return;
+    const id = this.qrModal.appointmentId;
+    this.confirmingPayment = true;
+    this.appointmentService.confirmSandboxCheckout(id)
+      .pipe(finalize(() => this.confirmingPayment = false))
+      .subscribe({
+        next: () => {
+          this.qrModal = null;
+          this.snackBar.open('Thanh toán mã QR thành công! Đã ghi nhận giao dịch.', 'Đóng', { duration: 4000 });
+          this.loadAppointments();
+        },
+        error: (err) => this.snackBar.open(err?.error?.message ?? 'Đối soát thanh toán chưa thành công.', 'Đóng', { duration: 4500 }),
+      });
+  }
+
+  private buildQrMatrix(payload: string): { x: number; y: number }[] {
+    const size = 25;
+    const grid: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false));
+    const reserved: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false));
+    const placeFinder = (ox: number, oy: number) => {
+      for (let dy = -1; dy <= 7; dy++) {
+        for (let dx = -1; dx <= 7; dx++) {
+          const x = ox + dx, y = oy + dy;
+          if (x < 0 || y < 0 || x >= size || y >= size) continue;
+          reserved[y][x] = true;
+          const inOuter = dx >= 0 && dx <= 6 && dy >= 0 && dy <= 6 && (dx === 0 || dx === 6 || dy === 0 || dy === 6);
+          const inInner = dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4;
+          grid[y][x] = inOuter || inInner;
+        }
+      }
+    };
+    placeFinder(0, 0);
+    placeFinder(size - 7, 0);
+    placeFinder(0, size - 7);
+    for (let i = 8; i < size - 8; i++) {
+      reserved[6][i] = reserved[i][6] = true;
+      grid[6][i] = grid[i][6] = i % 2 === 0;
+    }
+    let h = 2166136261;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (reserved[y][x]) continue;
+        const ch = payload.charCodeAt((y * size + x) % payload.length);
+        h = Math.imul(h ^ ch ^ (x * 31 + y * 17), 16777619);
+        grid[y][x] = ((h >>> 3) & 1) === 1;
+      }
+    }
+    const cells: { x: number; y: number }[] = [];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (grid[y][x]) cells.push({ x, y });
+      }
+    }
+    return cells;
   }
 
   loadAppointments(): void {

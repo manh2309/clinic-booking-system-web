@@ -51,7 +51,7 @@ import { clinicInstant, clinicDateKey } from '../../../core/utils/clinic-time';
             <p *ngIf="v.patientPhone">{{v.patientPhone}}</p>
           </div>
           <button mat-flat-button color="primary" *ngIf="!admin" (click)="start(v)" [disabled]="busy || !canWrite || !!board.activeVisit || !canStart(v)">Bắt đầu khám</button>
-          <p *ngIf="!admin && !canStart(v)" class="hint">Chưa đến giờ khám hoặc không thuộc ngày hôm nay.</p>
+          <p *ngIf="!admin && !canStart(v)" class="hint">Không thuộc ngày khám hôm nay hoặc ngoài khung giờ tiếp nhận.</p>
           <button mat-stroked-button *ngIf="admin" [disabled]="busy" (click)="cancelTarget = v; reason = ''">Rút tiếp nhận</button>
         </article>
         <mat-paginator *ngIf="board.waiting.totalElements > 10" [length]="board.waiting.totalElements" [pageSize]="10" [pageIndex]="page" (page)="paginate($event)"></mat-paginator>
@@ -108,7 +108,8 @@ export class QueueBoardComponent implements OnInit, OnDestroy {
     });
   }
   canStart(v: VisitResponse): boolean {
-    return clinicDateKey(clinicInstant(v.appointmentStartAt)) === clinicDateKey(this.now) && clinicInstant(v.appointmentStartAt) <= this.now;
+    return clinicDateKey(clinicInstant(v.appointmentStartAt)) === clinicDateKey(this.now)
+      && clinicInstant(v.appointmentStartAt) - 30 * 60000 <= this.now;
   }
   start(v: VisitResponse): void {
     if (this.busy || !this.canWrite || this.board?.activeVisit || !this.canStart(v)) return;

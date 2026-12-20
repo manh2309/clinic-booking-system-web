@@ -53,6 +53,16 @@ describe('Clinic queue board', () => {
     f.componentInstance.reason = '  Bệnh nhân rời phòng khám  '; f.componentInstance.cancelReception();
     expect(service.cancelReception).toHaveBeenCalledOnceWith(8,'Bệnh nhân rời phòng khám'); f.destroy();
   });
+  it('allows starting an early-arriving patient checked in within 30 minutes before slot start', () => {
+    const early = {...visit(), appointmentStartAt:new Date(Date.now()+20*60000).toISOString(), appointmentEndAt:new Date(Date.now()+50*60000).toISOString()};
+    service.queue.and.returnValue(of(board(null,[early])));
+    service.startVisit.and.returnValue(of({code:1000,message:'Success',data:{...early,status:'IN_PROGRESS'}}));
+    const f = TestBed.createComponent(QueueBoardComponent); f.detectChanges();
+    const button = Array.from(f.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(b => b.textContent?.includes('Bắt đầu khám'));
+    expect(button?.disabled).toBeFalse();
+    f.componentInstance.start(early);
+    expect(service.startVisit).toHaveBeenCalledOnceWith(8); f.destroy();
+  });
   for (const width of [390,1440]) {
     it(`renders waiting and active visits without overflow at ${width}px`, () => {
       service.queue.and.returnValue(of(board({...visit(),status:'IN_PROGRESS'},[visit()])));

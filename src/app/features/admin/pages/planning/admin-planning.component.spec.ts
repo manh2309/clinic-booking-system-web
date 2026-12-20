@@ -45,4 +45,19 @@ describe('Weekly batch submission',()=>{
  });
  it('rejects overlapping windows without sending requests',()=>{component.windows=[{startTime:'08:00',endTime:'12:00'},{startTime:'11:00',endTime:'15:00'}];component.add();expect(service.addWeeklyBatch).not.toHaveBeenCalled();expect(component.error).toContain('không được trùng');});
  it('requires at least one day',()=>{component.selectedDays=[];component.add();expect(service.addWeeklyBatch).not.toHaveBeenCalled();expect(component.error).toContain('ít nhất');});
+ it('applies shared weekly template across multiple selected doctors excluding custom ones',()=>{
+  component.doctors=[
+   {id:1,fullName:'BS A',specialtyId:1,specialtyName:'Nội',active:true} as any,
+   {id:2,fullName:'BS B',specialtyId:1,specialtyName:'Tim',active:true} as any,
+   {id:3,fullName:'BS C',specialtyId:2,specialtyName:'Nhi',active:true} as any,
+  ];
+  component.selectDoctor(component.BATCH_ALL);
+  component.toggleDoctor(3,false);
+  service.addWeeklyBatch.and.returnValue(of({code:1000,message:'',data:{added:10,skipped:0,created:20,conflicts:[]}}));
+  component.add();
+  expect(service.addWeeklyBatch).toHaveBeenCalledTimes(2);
+  expect(service.addWeeklyBatch.calls.argsFor(0)[0]).toBe(1);
+  expect(service.addWeeklyBatch.calls.argsFor(1)[0]).toBe(2);
+  expect(component.message).toContain('Đã áp dụng cho 2 bác sĩ');
+ });
 });

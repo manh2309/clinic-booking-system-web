@@ -91,6 +91,7 @@ export interface AppointmentResponse {
   startAt: string;
   endAt: string;
   visit?: VisitSummary | null;
+  paid?: boolean;
 }
 
 export type VisitStatus = 'WAITING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELED';

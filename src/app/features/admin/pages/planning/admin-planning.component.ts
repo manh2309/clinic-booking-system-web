@@ -3,6 +3,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { concatMap, from, toArray } from 'rxjs';
 import { DoctorService } from '../../../../core/services/doctor.service';
 import { DoctorResponse } from '../../../../core/models/domain.model';
 import { SchedulePlanningService, WeeklyRule, Leave, Affected, leaveLabels, clinicDate } from '../../../../core/services/schedule-planning.service';
@@ -10,9 +11,13 @@ import { SchedulePlanningService, WeeklyRule, Leave, Affected, leaveLabels, clin
  <h1>Lịch tuần và duyệt nghỉ</h1><p>Lịch được tạo trước 30 ngày, mỗi lượt khám dự kiến 30 phút. Tối đa 8 giờ/ngày; chia sáng/chiều để chừa giờ nghỉ trưa.</p>
  <section><h2>Mẫu lịch tuần</h2>
  <p *ngIf="doctorError" role="alert">{{doctorError}} <button mat-button (click)="loadDoctors()">Thử lại</button></p>
- <label>Bác sĩ<select [ngModel]="doctorId" (ngModelChange)="selectDoctor($event)" [disabled]="busy||doctorsLoading"><option [ngValue]="null">Chọn bác sĩ</option><option *ngFor="let d of doctors" [ngValue]="d.id">#{{d.id}} · {{d.fullName}} · {{d.specialtyName}}</option></select></label>
+ <label>Bác sĩ<select [ngModel]="doctorId" (ngModelChange)="selectDoctor($event)" [disabled]="busy||doctorsLoading"><option [ngValue]="null">Chọn bác sĩ</option><option *ngIf="activeDoctors.length>1" [ngValue]="BATCH_ALL">Áp dụng hàng loạt ({{activeDoctors.length}} bác sĩ đang hoạt động)</option><option *ngFor="let d of doctors" [ngValue]="d.id">#{{d.id}} · {{d.fullName}} · {{d.specialtyName}}</option></select></label>
  <div class="actions"><button mat-button [disabled]="doctorPage===0||busy||doctorsLoading" (click)="doctorPage=doctorPage-1;loadDoctors()">Trang bác sĩ trước</button><button mat-button [disabled]="doctorLast||busy||doctorsLoading" (click)="doctorPage=doctorPage+1;loadDoctors()">Trang bác sĩ sau</button></div>
- <form *ngIf="doctorId" (ngSubmit)="add()" #f="ngForm">
+ <form *ngIf="doctorId!==null" (ngSubmit)="add()" #f="ngForm">
+ <fieldset class="day-picker" *ngIf="doctorId===BATCH_ALL" [disabled]="busy"><legend>Bác sĩ áp dụng khung giờ chung ({{selectedDoctorIds.length}}/{{activeDoctors.length}})</legend>
+ <div class="actions"><button type="button" mat-button (click)="selectAllDoctors()">Chọn tất cả</button><button type="button" mat-button (click)="selectedDoctorIds=[]">Bỏ chọn</button></div>
+ <div class="day-options"><label class="day-choice" *ngFor="let d of activeDoctors"><input type="checkbox" [name]="'doc-'+d.id" [ngModel]="selectedDoctorIds.includes(d.id)" (ngModelChange)="toggleDoctor(d.id,$event)">#{{d.id}} · {{d.fullName}} ({{d.specialtyName}})</label></div>
+ <p>Bỏ tích những bác sĩ có lịch riêng (ví dụ chỉ làm ca sáng), sau đó chọn riêng từng bác sĩ đó ở ô trên để thiết lập riêng.</p></fieldset>
  <fieldset class="day-picker" [disabled]="busy"><legend>Ngày làm việc hằng tuần</legend>
  <div class="actions"><button type="button" mat-button (click)="selectedDays=[1,2,3,4,5]">Thứ hai–thứ sáu</button><button type="button" mat-button (click)="selectedDays=[1,2,3,4,5,6,7]">Cả tuần</button><button type="button" mat-button (click)="selectedDays=[]">Bỏ chọn</button></div>
  <div class="day-options"><label class="day-choice" *ngFor="let day of days;let i=index"><input type="checkbox" [name]="'day-'+i" [ngModel]="selectedDays.includes(i+1)" (ngModelChange)="toggleDay(i+1,$event)">{{day}}</label></div></fieldset>
@@ -24,9 +29,9 @@ import { SchedulePlanningService, WeeklyRule, Leave, Affected, leaveLabels, clin
  <p>Các khoảng giờ dùng chung cho những thứ đã chọn. Chừa khoảng nghỉ trưa; tổng không quá 8 giờ/ngày.</p></fieldset>
  <label>Hiệu lực từ<input name="from" type="date" [(ngModel)]="rule.effectiveFrom" [disabled]="busy" required></label><label>Đến hết ngày<input name="to" type="date" [(ngModel)]="rule.effectiveTo" [disabled]="busy" required></label>
  <p class="batch-preview">Áp dụng {{selectedDays.length}} ngày/tuần × {{windows.length}} khoảng giờ. Mẫu cùng thứ, giờ và ngày hiệu lực đã có sẽ được bỏ qua.</p>
- <div class="actions"><button mat-flat-button color="primary" [disabled]="busy||f.invalid||!selectedDays.length">{{busy?'Đang xử lý...':'Áp dụng lịch tuần'}}</button><button type="button" mat-stroked-button [disabled]="busy" (click)="generate()">Bù lịch còn thiếu</button></div></form>
+ <div class="actions"><button mat-flat-button color="primary" [disabled]="busy||f.invalid||!selectedDays.length||(doctorId===BATCH_ALL&&!selectedDoctorIds.length)">{{busy?'Đang xử lý...':(doctorId===BATCH_ALL?'Áp dụng cho '+selectedDoctorIds.length+' bác sĩ':'Áp dụng lịch tuần')}}</button><button type="button" mat-stroked-button [disabled]="busy||(doctorId===BATCH_ALL&&!selectedDoctorIds.length)" (click)="generate()">Bù lịch còn thiếu</button></div></form>
  <p *ngIf="weeklyLoading">Đang tải mẫu lịch...</p><p *ngIf="weeklyError" role="alert">{{weeklyError}} <button mat-button (click)="loadWeekly()">Thử lại</button></p>
- <p *ngIf="doctorId&&!weeklyLoading&&!weeklyError&&!weekly.length">Chưa có mẫu lịch cho bác sĩ này.</p>
+ <p *ngIf="doctorId&&doctorId!==BATCH_ALL&&!weeklyLoading&&!weeklyError&&!weekly.length">Chưa có mẫu lịch cho bác sĩ này.</p>
  <div class="table-wrap" *ngIf="weekly.length"><table><thead><tr><th>Thứ</th><th>Giờ</th><th>Hiệu lực</th><th>Trạng thái</th><th>Dừng mẫu</th></tr></thead><tbody><tr *ngFor="let w of weekly"><td>{{days[w.dayOfWeek-1]}}</td><td>{{w.startTime.slice(0,5)}}–{{w.endTime.slice(0,5)}}</td><td>{{w.effectiveFrom}} → {{w.effectiveTo}}</td><td>{{w.active?'Có hiệu lực theo ngày':'Đã dừng'}}</td><td><button mat-button *ngIf="w.active" [disabled]="busy||!endFrom" (click)="end(w)">Dừng từ ngày đã chọn</button></td></tr></tbody></table></div>
  <label *ngIf="weekly.length">Dừng từ ngày (sớm nhất ngày mai)<input type="date" [(ngModel)]="endFrom"></label><p *ngIf="weekly.length">Dừng mẫu đóng các ca được tạo từ mẫu sau ngày chọn. Nếu còn lịch hẹn, cần xử lý lịch hẹn trước; lịch cũ không bị xóa.</p>
  </section>
@@ -44,9 +49,11 @@ import { SchedulePlanningService, WeeklyRule, Leave, Affected, leaveLabels, clin
  <button mat-button [disabled]="busy" (click)="selected=null">Đóng</button></section>
  `, styles: [`:host{display:block}h1{font-size:24px}h2{font-size:19px;margin:0 0 12px}p{color:#64748b;overflow-wrap:anywhere}section{background:#fff;border:1px solid #e2e8f0;padding:20px;border-radius:12px;margin:20px 0}form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:20px 0}label{display:flex;flex-direction:column;gap:8px;min-width:0}select,input,textarea{box-sizing:border-box;max-width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;background:white}textarea{width:100%}.actions,.check,form p,label:has(textarea),fieldset{grid-column:1/-1}.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.check{flex-direction:row;align-items:flex-start}.check input{width:18px;height:18px;flex-shrink:0}article{border-top:1px solid #e2e8f0;padding:18px 0}.table-wrap{overflow:auto;max-width:100%}table{border-collapse:collapse;width:100%;min-width:650px}th,td{text-align:left;padding:12px;border-bottom:1px solid #e2e8f0}li{overflow-wrap:anywhere}fieldset{border:1px solid #e2e8f0;border-radius:10px;padding:16px;min-width:0}legend{font-weight:600;padding:0 6px}.day-options{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}.day-choice{flex-direction:row;align-items:center;gap:6px}.day-choice input{width:18px;height:18px}.time-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:end;margin-bottom:12px}@media(max-width:700px){form{grid-template-columns:1fr}section{padding:14px}.time-row{grid-template-columns:1fr 1fr}.time-row button{grid-column:1/-1;justify-self:start}}`] })
 export class AdminPlanningComponent implements OnInit {
+    readonly BATCH_ALL = -1;
     leavePage=0;leaveSize=10;leaveFilters:ListFilters={keyword:'',active:'',from:'',to:''};
     doctors: DoctorResponse[] = [];
     doctorId: number | null = null;
+    selectedDoctorIds: number[] = [];
     doctorPage = 0;
     doctorLast = true;
     doctorsLoading = false;
@@ -70,7 +77,7 @@ export class AdminPlanningComponent implements OnInit {
     error = '';
     message = '';
     conflicts: string[] = [];
-    endFrom = '';
+    endFrom = new Date(Date.parse(clinicDate() + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
     private weeklyRequest = 0;
     private affectedRequest = 0;
     days = ['Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy', 'Chủ nhật'];
@@ -81,9 +88,12 @@ export class AdminPlanningComponent implements OnInit {
     constructor(private service: SchedulePlanningService, private doctorService: DoctorService) { }
     ngOnInit() { this.loadDoctors(); this.loadLeaves(); }
     get filteredLeaves() { return this.leaves.filter(l=>(!this.leaveFilters.from||l.endAt.slice(0,10)>=this.leaveFilters.from)&&(!this.leaveFilters.to||l.startAt.slice(0,10)<=this.leaveFilters.to)&&((l.doctorName+' '+l.reason).toLocaleLowerCase('vi').includes(this.leaveFilters.keyword.trim().toLocaleLowerCase('vi')))).filter(l => !this.statusFilter || l.status === this.statusFilter); }
-    loadDoctors() { this.doctorsLoading = true; this.doctorError = ''; this.doctorService.getAllForAdmin(this.doctorPage, 100).subscribe({ next: r => { this.doctors = r.data.content; this.doctorLast = r.data.last; this.doctorsLoading = false; }, error: () => { this.doctorError = 'Không tải được danh sách bác sĩ.'; this.doctorsLoading = false; } }); }
-    selectDoctor(id: number | null) { this.doctorId = id; this.weekly = []; this.conflicts = []; this.message = ''; this.error = ''; this.loadWeekly(); }
-    loadWeekly() { const request = ++this.weeklyRequest; if (!this.doctorId) {
+    get activeDoctors() { return this.doctors.filter(d => d.active !== false); }
+    selectAllDoctors() { this.selectedDoctorIds = this.activeDoctors.map(d => d.id); }
+    toggleDoctor(id: number, checked: boolean) { this.selectedDoctorIds = checked ? [...new Set([...this.selectedDoctorIds, id])] : this.selectedDoctorIds.filter(x => x !== id); }
+    loadDoctors() { this.doctorsLoading = true; this.doctorError = ''; this.doctorService.getAllForAdmin(this.doctorPage, 100).subscribe({ next: r => { this.doctors = r.data.content; this.doctorLast = r.data.last; this.doctorsLoading = false; if (this.doctorId === this.BATCH_ALL) this.selectAllDoctors(); }, error: () => { this.doctorError = 'Không tải được danh sách bác sĩ.'; this.doctorsLoading = false; } }); }
+    selectDoctor(id: number | null) { this.doctorId = id; this.weekly = []; this.conflicts = []; this.message = ''; this.error = ''; if (id === this.BATCH_ALL) { this.selectAllDoctors(); return; } this.loadWeekly(); }
+    loadWeekly() { const request = ++this.weeklyRequest; if (!this.doctorId || this.doctorId === this.BATCH_ALL) {
         this.weeklyLoading = false;
         return;
     } this.weeklyLoading = true; this.weeklyError = ''; this.service.weekly(this.doctorId).subscribe({ next: r => { if (request !== this.weeklyRequest)
@@ -91,8 +101,10 @@ export class AdminPlanningComponent implements OnInit {
             return; this.weeklyError = 'Không tải được mẫu lịch.'; this.weeklyLoading = false; } }); }
     toggleDay(day:number,checked:boolean){this.selectedDays=checked?[...new Set([...this.selectedDays,day])].sort((a,b)=>a-b):this.selectedDays.filter(d=>d!==day);}
     add() {
-        if (!this.doctorId || this.busy) return;
+        if (this.doctorId === null || this.busy) return;
         this.error='';
+        const targets = this.doctorId === this.BATCH_ALL ? [...this.selectedDoctorIds] : [this.doctorId];
+        if(!targets.length){this.error='Chọn ít nhất một bác sĩ để áp dụng.';return;}
         if(!this.selectedDays.length){this.error='Chọn ít nhất một ngày làm việc.';return;}
         const rows=[...this.windows].sort((a,b)=>a.startTime.localeCompare(b.startTime));
         let minutes=0;
@@ -105,14 +117,46 @@ export class AdminPlanningComponent implements OnInit {
         }
         if(minutes>480){this.error='Tổng thời gian làm việc không được vượt 8 giờ/ngày.';return;}
         if(!this.rule.effectiveFrom||!this.rule.effectiveTo||this.rule.effectiveTo<this.rule.effectiveFrom){this.error='Kiểm tra ngày bắt đầu và kết thúc hiệu lực.';return;}
+        const payload = {daysOfWeek:[...this.selectedDays],windows:rows.map(w=>({...w})),...this.rule};
         this.begin();
-        this.service.addWeeklyBatch(this.doctorId,{daysOfWeek:[...this.selectedDays],windows:rows.map(w=>({...w})),...this.rule}).subscribe({
-            next:r=>{this.generated(r.data);this.message=`Đã thêm ${r.data.added} mẫu, bỏ qua ${r.data.skipped} mẫu giống hệt; tạo ${r.data.created} ca mới.`;},
-            error:e=>this.fail(e)
+        if (targets.length === 1 && this.doctorId !== this.BATCH_ALL) {
+            this.service.addWeeklyBatch(targets[0], payload).subscribe({
+                next:r=>{this.generated(r.data);this.message=`Đã thêm ${r.data.added} mẫu, bỏ qua ${r.data.skipped} mẫu giống hệt; tạo ${r.data.created} ca mới.`;},
+                error:e=>this.fail(e)
+            });
+            return;
+        }
+        from(targets).pipe(concatMap(id => this.service.addWeeklyBatch(id, payload)), toArray()).subscribe({
+            next: list => {
+                this.busy = false;
+                const added = list.reduce((s, r) => s + r.data.added, 0);
+                const skipped = list.reduce((s, r) => s + r.data.skipped, 0);
+                const created = list.reduce((s, r) => s + r.data.created, 0);
+                this.conflicts = list.flatMap(r => r.data.conflicts);
+                this.message = `Đã áp dụng cho ${list.length} bác sĩ: thêm ${added} mẫu, bỏ qua ${skipped} mẫu giống hệt; tạo ${created} ca mới.`;
+            },
+            error: e => this.fail(e)
         });
     }
-    generate() { if (!this.doctorId || this.busy)
-        return; this.begin(); this.service.generate(this.doctorId).subscribe({ next: r => this.generated(r.data), error: e => this.fail(e) }); }
+    generate() {
+        if (this.doctorId === null || this.busy) return;
+        const targets = this.doctorId === this.BATCH_ALL ? [...this.selectedDoctorIds] : [this.doctorId];
+        if (!targets.length) return;
+        this.begin();
+        if (targets.length === 1 && this.doctorId !== this.BATCH_ALL) {
+            this.service.generate(targets[0]).subscribe({ next: r => this.generated(r.data), error: e => this.fail(e) });
+            return;
+        }
+        from(targets).pipe(concatMap(id => this.service.generate(id)), toArray()).subscribe({
+            next: list => {
+                this.busy = false;
+                const created = list.reduce((s, r) => s + r.data.created, 0);
+                this.conflicts = list.flatMap(r => r.data.conflicts);
+                this.message = `Đã kiểm tra ${list.length} bác sĩ: tạo ${created} ca mới. Ca có sẵn được giữ nguyên.`;
+            },
+            error: e => this.fail(e)
+        });
+    }
     private generated(r: {
         created: number;
         conflicts: string[];

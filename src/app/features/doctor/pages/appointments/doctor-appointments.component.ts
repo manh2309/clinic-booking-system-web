@@ -3,7 +3,7 @@ import { ResultFileComponent } from '../../../../shared/components/result-file/r
 import { FormGroup, FormControl, Validators, ReactiveFormsModule } from '@angular/forms';
 import { MedicalRecordResponse } from '../../../../core/services/medical-record.service';
 import { FormsModule } from '@angular/forms';
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, HostListener } from '@angular/core';
 import { QueueBoardComponent } from '../../../../shared/components/queue-board/queue-board.component';
 import { clinicInstant, clinicDateKey } from '../../../../core/utils/clinic-time';
 import { MatCardModule } from '@angular/material/card';
@@ -40,28 +40,58 @@ import { StatusChipComponent, StatusType } from '../../../../shared/components/s
       </p>
       <app-queue-board [canWrite]="doctorActive === true" (complete)="openCompletion($event)" (changed)="load()"></app-queue-board>
 
-      <mat-card *ngIf="recordTarget" #recordPanel id="record-panel" class="record-panel">
-        <mat-card-content>
-          <h2>{{ recordTarget.status === 'COMPLETED' ? 'Kết quả khám' : 'Ghi kết quả khám' }} · Lịch hẹn #{{ recordTarget.id }}</h2>
-          <p>{{ recordTarget.patientFullName || ('Bệnh nhân #' + recordTarget.patientAccountId) }}</p>
-          <app-loading *ngIf="recordLoading" message="Đang tải kết quả khám..."></app-loading>
-          <p *ngIf="recordError" role="alert">{{ recordError }}</p>
-          <ng-container *ngIf="recordView"><app-result-file [appointmentId]="recordTarget.id" [doctor]="true"></app-result-file>
-            <h3>Chẩn đoán</h3><p class="record-text">{{ recordView.diagnosis }}</p>
-            <ng-container *ngIf="recordView.examinationNotes"><h3>Ghi nhận khi khám</h3><p class="record-text">{{ recordView.examinationNotes }}</p></ng-container>
-            <ng-container *ngIf="recordView.treatmentAdvice"><h3>Hướng dẫn điều trị</h3><p class="record-text">{{ recordView.treatmentAdvice }}</p></ng-container>
-          </ng-container>
-          <form *ngIf="recordTarget.status !== 'COMPLETED'" [formGroup]="recordForm" (ngSubmit)="submitCompletion()">
-            <p>Kết quả được lưu khi hoàn thành lịch hẹn. Hãy kiểm tra trước khi gửi.</p>
-            <label>Chẩn đoán *<textarea formControlName="diagnosis" rows="3" maxlength="5000"></textarea></label>
-            <p role="alert" *ngIf="recordForm.controls.diagnosis.touched && recordForm.controls.diagnosis.invalid">Nhập chẩn đoán, tối đa 5.000 ký tự.</p>
-            <label>Ghi nhận khi khám<textarea formControlName="examinationNotes" rows="3" maxlength="5000"></textarea></label>
-            <label>Hướng dẫn điều trị<textarea formControlName="treatmentAdvice" rows="3" maxlength="5000"></textarea></label>
-            <button mat-flat-button color="primary" type="submit" [disabled]="recordForm.invalid || updatingIds.has(recordTarget.id)">Lưu kết quả và hoàn thành</button>
-          </form>
-          <button mat-button (click)="closeRecord()" [disabled]="updatingIds.has(recordTarget.id)">Đóng</button>
-        </mat-card-content>
-      </mat-card>
+      <div class="record-modal-backdrop" *ngIf="recordTarget" (click)="closeRecord()">
+        <div id="record-panel" class="record-modal" role="dialog" aria-modal="true"
+          [attr.aria-labelledby]="'record-modal-title-' + recordTarget.id" (click)="$event.stopPropagation()">
+          <div class="record-modal-header">
+            <div>
+              <h2 [id]="'record-modal-title-' + recordTarget.id">
+                {{ recordTarget.status === 'COMPLETED' ? 'Kết quả khám' : 'Ghi kết quả khám' }} · Lịch hẹn #{{ recordTarget.id }}
+              </h2>
+              <p class="record-modal-sub">
+                {{ recordTarget.patientFullName || ('Bệnh nhân #' + recordTarget.patientAccountId) }}
+                <ng-container *ngIf="recordTarget.startAt"> · {{ recordTarget.startAt | date:'dd/MM/yyyy HH:mm' }}</ng-container>
+              </p>
+            </div>
+            <button mat-icon-button type="button" aria-label="Đóng" (click)="closeRecord()" [disabled]="updatingIds.has(recordTarget.id)">
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+          <div class="record-modal-body">
+            <app-loading *ngIf="recordLoading" message="Đang tải kết quả khám..."></app-loading>
+            <p *ngIf="recordError" role="alert" class="record-alert">{{ recordError }}</p>
+            <ng-container *ngIf="recordView">
+              <app-result-file [appointmentId]="recordTarget.id" [doctor]="true"></app-result-file>
+              <div class="record-field-block">
+                <h3>Chẩn đoán</h3>
+                <p class="record-text">{{ recordView.diagnosis }}</p>
+              </div>
+              <div class="record-field-block" *ngIf="recordView.examinationNotes">
+                <h3>Ghi nhận khi khám</h3>
+                <p class="record-text">{{ recordView.examinationNotes }}</p>
+              </div>
+              <div class="record-field-block" *ngIf="recordView.treatmentAdvice">
+                <h3>Hướng dẫn điều trị</h3>
+                <p class="record-text">{{ recordView.treatmentAdvice }}</p>
+              </div>
+            </ng-container>
+            <form *ngIf="recordTarget.status !== 'COMPLETED'" [formGroup]="recordForm" (ngSubmit)="submitCompletion()">
+              <p class="record-hint">Kết quả được lưu khi hoàn thành lịch hẹn. Hãy kiểm tra trước khi gửi.</p>
+              <label>Chẩn đoán *<textarea formControlName="diagnosis" rows="3" maxlength="5000"></textarea></label>
+              <p role="alert" class="record-alert" *ngIf="recordForm.controls.diagnosis.touched && recordForm.controls.diagnosis.invalid">Nhập chẩn đoán, tối đa 5.000 ký tự.</p>
+              <label>Ghi nhận khi khám<textarea formControlName="examinationNotes" rows="3" maxlength="5000"></textarea></label>
+              <label>Hướng dẫn điều trị<textarea formControlName="treatmentAdvice" rows="3" maxlength="5000"></textarea></label>
+              <div class="record-modal-actions">
+                <button mat-button type="button" (click)="closeRecord()" [disabled]="updatingIds.has(recordTarget.id)">Đóng</button>
+                <button mat-flat-button color="primary" type="submit" [disabled]="recordForm.invalid || updatingIds.has(recordTarget.id)">Lưu kết quả và hoàn thành</button>
+              </div>
+            </form>
+          </div>
+          <div class="record-modal-footer" *ngIf="recordTarget.status === 'COMPLETED'">
+            <button mat-stroked-button type="button" (click)="closeRecord()">Đóng</button>
+          </div>
+        </div>
+      </div>
       <app-list-tools label="Tìm tên bệnh nhân, số điện thoại hoặc mã lịch" [showDates]="true" (search)="searchList($event)"></app-list-tools>
     <label class="status-filter">Trạng thái
         <select [ngModel]="statusFilter" (ngModelChange)="setStatusFilter($event)" [disabled]="isLoading">
@@ -162,10 +192,22 @@ import { StatusChipComponent, StatusType } from '../../../../shared/components/s
   `,
   styles: [`
     .action-hint {font-size:12px;color:#64748b;max-width:240px;}
-    .record-panel {margin-bottom:20px;} .record-panel h2 {font-size:18px;}
-    .record-panel label {display:flex;flex-direction:column;gap:6px;margin:12px 0;}
-    .record-panel textarea {width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;resize:vertical;}
-    .record-text {white-space:pre-wrap;overflow-wrap:anywhere;}
+    .record-modal-backdrop {position:fixed;inset:0;z-index:1080;background:rgba(15,23,42,0.42);display:flex;align-items:center;justify-content:center;padding:16px;}
+    .record-modal {background:#ffffff;border-radius:16px;width:min(640px,100%);max-height:min(88vh,760px);display:flex;flex-direction:column;box-shadow:0 24px 48px -12px rgba(15,23,42,0.25);border:1px solid #e2e8f0;overflow:hidden;}
+    .record-modal-header {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 24px 14px;border-bottom:1px solid #e2e8f0;}
+    .record-modal-header h2 {font-size:18px;margin:0;color:#0f172a;}
+    .record-modal-sub {margin:4px 0 0;font-size:13px;color:#475569;}
+    .record-modal-body {padding:18px 24px;overflow-y:auto;flex:1;}
+    .record-modal-body label {display:flex;flex-direction:column;gap:6px;margin:12px 0;font-weight:600;color:#334155;}
+    .record-modal-body textarea {width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-weight:400;resize:vertical;background:#fff;}
+    .record-field-block {background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-top:12px;}
+    .record-field-block h3 {margin:0 0 6px;font-size:13px;color:#0369a1;text-transform:uppercase;letter-spacing:0.03em;}
+    .record-text {margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#0f172a;line-height:1.55;}
+    .record-hint {margin:0 0 12px;color:#475569;font-size:13px;}
+    .record-alert {color:#b91c1c;font-size:13px;margin:6px 0;}
+    .record-modal-actions, .record-modal-footer {display:flex;justify-content:flex-end;gap:10px;align-items:center;}
+    .record-modal-actions {margin-top:16px;padding-top:12px;border-top:1px solid #f1f5f9;}
+    .record-modal-footer {padding:12px 24px 16px;border-top:1px solid #e2e8f0;background:#f8fafc;}
     @media(max-width:600px) { .appt-row {flex-wrap:wrap;} .appt-patient {min-width:0;overflow-wrap:anywhere;} .appt-actions {flex-wrap:wrap;width:100%;} }
     .status-filter { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:16px; }
     select { min-height:40px; padding:8px; border:1px solid #cbd5e1; border-radius:8px; background:white; }
@@ -225,8 +267,9 @@ import { StatusChipComponent, StatusType } from '../../../../shared/components/s
 })
 export class DoctorAppointmentsComponent implements OnInit, OnDestroy {
   @ViewChild(QueueBoardComponent) queue?: QueueBoardComponent;
-  @ViewChild('recordPanel', {read:ElementRef}) set recordPanel(panel: ElementRef<HTMLElement> | undefined) {
-    panel?.nativeElement.scrollIntoView({behavior:'smooth',block:'start'});
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.recordTarget) this.closeRecord();
   }
   private clock?: ReturnType<typeof setInterval>;
   now = Date.now();
@@ -400,11 +443,11 @@ export class DoctorAppointmentsComponent implements OnInit, OnDestroy {
   }
 
   canComplete(appt: AppointmentResponse): boolean {
-    return appt.status === 'CONFIRMED' && appt.visit?.status === 'IN_PROGRESS' && clinicInstant(appt.startAt) <= this.now;
+    return appt.status === 'CONFIRMED' && appt.visit?.status === 'IN_PROGRESS' && clinicInstant(appt.startAt) - 30 * 60000 <= this.now;
   }
 
   canStart(a: AppointmentResponse): boolean {
-    return a.status === 'CONFIRMED' && a.visit?.status === 'WAITING' && clinicInstant(a.startAt) <= this.now
+    return a.status === 'CONFIRMED' && a.visit?.status === 'WAITING' && clinicInstant(a.startAt) - 30 * 60000 <= this.now
       && clinicDateKey(clinicInstant(a.startAt)) === clinicDateKey(this.now);
   }
   startVisit(a: AppointmentResponse): void {

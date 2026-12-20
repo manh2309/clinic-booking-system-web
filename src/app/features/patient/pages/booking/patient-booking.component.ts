@@ -116,7 +116,10 @@ import { LoadingComponent } from '../../../../shared/components/loading/loading.
             <!-- Loading slots -->
             <app-loading *ngIf="isLoadingSlots" [diameter]="32" message="Đang tải khung giờ..."></app-loading>
 
-            <p *ngIf="bookingNotice" role="status">{{bookingNotice}}</p>
+            <div *ngIf="bookingNotice" role="alert" class="booking-notice-alert">
+              <mat-icon>error_outline</mat-icon>
+              <span>{{ bookingNotice }}</span>
+            </div>
             <!-- Slots grid -->
             <p *ngIf="slotsError" role="alert" class="booking-error">{{slotsError}}
               <button mat-button (click)="onDateChange()" [disabled]="isBooking">Thử lại</button>
@@ -173,6 +176,20 @@ import { LoadingComponent } from '../../../../shared/components/loading/loading.
     .date-options {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;max-height:200px;overflow:auto;padding:2px;}
     .date-option--selected {background:#e0f2fe;color:#0369a1;border-color:#0284c7;}
     .booking-error {color:#b91c1c;}
+    .booking-notice-alert {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      margin: 0 0 16px;
+      border-radius: 12px;
+      background: #fef2f2;
+      border: 1.5px solid #fca5a5;
+      color: #b91c1c;
+      font-size: 14px;
+      font-weight: 600;
+      mat-icon { color: #dc2626; flex-shrink: 0; }
+    }
     .booking-layout {
       display: grid;
       grid-template-columns: 360px 1fr;
@@ -308,6 +325,20 @@ import { LoadingComponent } from '../../../../shared/components/loading/loading.
     .date-options {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;max-height:200px;overflow:auto;padding:2px;}
     .date-option--selected {background:#e0f2fe;color:#0369a1;border-color:#0284c7;}
     .booking-error {color:#b91c1c;}
+    .booking-notice-alert {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      margin: 0 0 16px;
+      border-radius: 12px;
+      background: #fef2f2;
+      border: 1.5px solid #fca5a5;
+      color: #b91c1c;
+      font-size: 14px;
+      font-weight: 600;
+      mat-icon { color: #dc2626; flex-shrink: 0; }
+    }
     .booking-layout { grid-template-columns: 1fr; }
     }
   `],
@@ -467,6 +498,7 @@ export class PatientBookingComponent implements OnInit, OnDestroy {
 
   selectSlot(slot: SlotResponse): void {
     if (this.isBooking || this.isLoadingSlots || !this.slots.some(item => item.id === slot.id) || clinicInstant(slot.startAt) <= Date.now()) return;
+    this.bookingNotice = '';
     this.selectedSlot = slot;
     this.persistSelection(slot.id);
   }
@@ -506,8 +538,9 @@ export class PatientBookingComponent implements OnInit, OnDestroy {
           'Đóng',
           { duration: 5000, panelClass: 'error-snackbar' }
         );
-        // Cập nhật lại danh sách slot để xóa bỏ slot đã bị chiếm
+        // Cập nhật lại danh sách slot để xóa bỏ slot đã bị chiếm và giữ cảnh báo nổi bật trên thẻ
         this.onDateChange();
+        this.bookingNotice = msg;
         this.loadAvailableDates();
       },
     });
